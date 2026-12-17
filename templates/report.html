@@ -1,0 +1,226 @@
+{% extends "base.html" %}
+{% block title %}Report a problem — CivicSnap{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+{% endblock %}
+{% block content %}
+<section class="card">
+  <h1 data-i18n="report_title">Report a problem</h1>
+  <p class="lead" data-i18n="report_lead">Add a photo and the exact place so the right office can find it.</p>
+  <p class="notice" data-i18n="report_instruction">CivicSnap needs your location so the office can find this problem.</p>
+  <form id="report-form" action="/report" method="post" enctype="multipart/form-data">
+    <label><span data-i18n="photo_label">Photo (up to 5 MB)</span>
+      <input type="file" name="photo" accept="image/*" capture="environment" required>
+    </label>
+    <img id="photo-preview" class="report-photo photo-preview" alt="Selected photo preview" data-i18n-alt="photo_preview_alt" hidden>
+    <label><span data-i18n="problem_label">What is the problem?</span>
+      <select name="problem_type" required>
+        <option value="" data-i18n="choose_one">Choose one</option>
+        {% for problem in problems %}<option value="{{ problem }}" data-i18n="problem_{{ loop.index }}">{{ problem }}</option>{% endfor %}
+      </select>
+    </label>
+    <label><span data-i18n="note_label">Short note (optional)</span>
+      <textarea name="note" rows="3" maxlength="1000" placeholder="Tell us what needs attention" data-i18n-placeholder="note_placeholder"></textarea>
+    </label>
+    <div class="location-actions">
+      <button class="button primary" id="use-location" type="button" data-i18n="use_location">Use my location</button>
+      <p id="location-error" class="error" role="status" aria-live="polite"></p>
+      <p id="location-readout" class="muted" aria-live="polite" data-i18n="no_location">No location set yet.</p>
+    </div>
+    <fieldset class="coordinate-fields">
+      <legend data-i18n="manual_location">Or enter the location or select it on the map</legend>
+      <div class="two-columns">
+        <label><span data-i18n="latitude">Latitude</span><input id="latitude-entry" type="number" step="any" min="-90" max="90" inputmode="decimal"></label>
+        <label><span data-i18n="longitude">Longitude</span><input id="longitude-entry" type="number" step="any" min="-180" max="180" inputmode="decimal"></label>
+      </div>
+      <button class="button" id="set-coordinates" type="button" data-i18n="set_coordinates">Set coordinates</button>
+    </fieldset>
+    <div id="report-map" class="map small-map" role="application" aria-label="Choose the report location on the map"></div>
+    <input type="hidden" name="latitude" id="latitude">
+    <input type="hidden" name="longitude" id="longitude">
+    <input type="hidden" name="accuracy_meters" id="accuracy">
+    <input type="hidden" name="confirmed_distinct" id="confirmed-distinct" value="false">
+    <div id="duplicate-panel" class="notice" hidden>
+      <h2 data-i18n="duplicate_title">Nearby reports already exist</h2>
+      <p data-i18n="duplicate_help">Check whether one of these reports is the same problem before continuing.</p>
+      <div id="duplicate-list"></div>
+      <button class="button primary" id="continue-distinct" type="button" data-i18n="duplicate_continue">This is a different problem — continue</button>
+    </div>
+    <label><span data-i18n="address_label">Address</span> <span class="muted" data-i18n="address_hint">(check or edit it)</span>
+      <input name="address_text" id="address" maxlength="500" required placeholder="Address or nearby place" data-i18n-placeholder="address_placeholder">
+    </label>
+    <button class="button primary big-button" id="send-report" type="submit" disabled data-i18n="send">Send report</button>
+  </form>
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(() => {
+  const t = (key, values) => window.civicSnapTranslate(key, values);
+  const form = document.getElementById("report-form");
+  const send = document.getElementById("send-report");
+  const error = document.getElementById("location-error");
+  const readout = document.getElementById("location-readout");
+  const lat = document.getElementById("latitude");
+  const lon = document.getElementById("longitude");
+  const accuracy = document.getElementById("accuracy");
+  const address = document.getElementById("address");
+  const latEntry = document.getElementById("latitude-entry");
+  const lonEntry = document.getElementById("longitude-entry");
+  const duplicatePanel = document.getElementById("duplicate-panel");
+  const duplicateList = document.getElementById("duplicate-list");
+  const confirmedDistinct = document.getElementById("confirmed-distinct");
+  let duplicateChecked = false;
+  let marker = null;
+  let locationReady = false;
+  let addressRequest = 0;
+  const map = L.map("report-map").setView([20, 0], 2);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19, attribution: "&copy; OpenStreetMap contributors"
+  }).addTo(map);
+
+  function setLocation(latitude, longitude, meters, geocode = true) {
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude) ||
+        latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+      error.textContent = t("invalid_coordinates");
+      return;
+    }
+    lat.value = latitude;
+    lon.value = longitude;
+    accuracy.value = meters == null ? "" : meters;
+    latEntry.value = latitude;
+    lonEntry.value = longitude;
+    locationReady = true;
+    send.disabled = false;
+    readout.textContent = meters == null
+      ? t("manual_coordinates_readout", {latitude: latitude.toFixed(6), longitude: longitude.toFixed(6)})
+      : t("gps_coordinates_readout", {latitude: latitude.toFixed(6), longitude: longitude.toFixed(6), accuracy: Math.round(meters)});
+    error.textContent = "";
+    if (!marker) {
+      marker = L.marker([latitude, longitude], {draggable: true}).addTo(map);
+      marker.on("dragend", () => {
+        const point = marker.getLatLng();
+        setLocation(point.lat, point.lng, null);
+      });
+    } else {
+      marker.setLatLng([latitude, longitude]);
+    }
+    map.setView([latitude, longitude], Math.max(map.getZoom(), 16));
+    if (geocode) {
+      const requestNumber = ++addressRequest;
+      fetch(`/api/reverse-geocode?lat=${encodeURIComponent(latitude)}&lon=${encodeURIComponent(longitude)}`)
+        .then(response => response.ok ? response.json() : Promise.reject())
+        .then(result => {
+          if (requestNumber === addressRequest && result.address) address.value = result.address;
+          else if (requestNumber === addressRequest && !result.address) {
+            error.textContent = t("geocode_failed");
+          }
+        })
+        .catch(() => {
+          if (requestNumber === addressRequest) error.textContent = t("geocode_failed");
+        });
+    }
+  }
+
+  document.getElementById("use-location").addEventListener("click", () => {
+    error.textContent = "";
+    if (!navigator.geolocation) {
+      error.textContent = t("geolocation_not_supported");
+      return;
+    }
+    readout.textContent = t("finding_location");
+    navigator.geolocation.getCurrentPosition(position => {
+      const {latitude, longitude, accuracy: meters} = position.coords;
+      if (meters > 100) {
+        error.textContent = t("inaccurate_location", {accuracy: Math.round(meters)});
+        readout.textContent = t("gps_coordinates_readout", {latitude: latitude.toFixed(6), longitude: longitude.toFixed(6), accuracy: Math.round(meters)});
+        latEntry.value = latitude;
+        lonEntry.value = longitude;
+        return;
+      }
+      setLocation(latitude, longitude, meters);
+    }, problem => {
+      const messages = {
+        1: "location_denied",
+        2: "location_unavailable",
+        3: "location_timeout"
+      };
+      error.textContent = t(messages[problem.code] || "location_unknown");
+      readout.textContent = t("no_location");
+    }, {enableHighAccuracy: true, timeout: 15000, maximumAge: 0});
+  });
+  document.getElementById("set-coordinates").addEventListener("click", () => {
+    if (!latEntry.value.trim() || !lonEntry.value.trim()) {
+      error.textContent = t("enter_both_coordinates");
+      return;
+    }
+    const latitude = Number(latEntry.value);
+    const longitude = Number(lonEntry.value);
+    setLocation(latitude, longitude, null);
+  });
+  map.on("click", event => setLocation(event.latlng.lat, event.latlng.lng, null));
+  form.querySelector('input[name="photo"]').addEventListener("change", event => {
+    const file = event.target.files[0];
+    const preview = document.getElementById("photo-preview");
+    if (!file) {
+      preview.hidden = true;
+      return;
+    }
+    if (!file.type.startsWith("image/") || file.size > 5 * 1024 * 1024) {
+      error.textContent = file.size > 5 * 1024 * 1024 ? t("image_too_large") : t("choose_image");
+      event.target.value = "";
+      preview.hidden = true;
+      return;
+    }
+    preview.src = URL.createObjectURL(file);
+    preview.hidden = false;
+  });
+  document.getElementById("continue-distinct").addEventListener("click", () => {
+    confirmedDistinct.value = "true";
+    duplicateChecked = true;
+    duplicatePanel.hidden = true;
+    form.requestSubmit();
+  });
+  form.addEventListener("submit", event => {
+    if (!locationReady || !lat.value || !lon.value) {
+      event.preventDefault();
+      error.textContent = t("location_required");
+      return;
+    }
+    if (!address.value.trim()) {
+      event.preventDefault();
+      error.textContent = t("address_required");
+      address.focus();
+      return;
+    }
+    if (!duplicateChecked) {
+      event.preventDefault();
+      const problem = form.elements.problem_type.value;
+      fetch(`/api/duplicates?lat=${encodeURIComponent(lat.value)}&lon=${encodeURIComponent(lon.value)}&problem_type=${encodeURIComponent(problem)}`)
+        .then(response => response.ok ? response.json() : Promise.reject())
+        .then(result => {
+          duplicateList.replaceChildren();
+          result.duplicates.forEach(report => {
+            const link = document.createElement("a");
+            link.href = `/reports/${report.id}`;
+            link.textContent = t("duplicate_summary", {id: report.id, problem: report.problem_type, distance: report.distance_meters, status: t(`status_${report.status.replaceAll(" ", "_").toLowerCase()}`), votes: report.upvote_count});
+            link.className = "duplicate-link";
+            duplicateList.appendChild(link);
+          });
+          if (result.duplicates.length) {
+            duplicatePanel.hidden = false;
+            duplicatePanel.scrollIntoView({behavior: "smooth", block: "center"});
+          } else {
+            duplicateChecked = true;
+            form.requestSubmit();
+          }
+        })
+        .catch(() => {
+          error.textContent = t("duplicate_check_failed");
+        });
+    }
+  });
+})();
+</script>
+{% endblock %}

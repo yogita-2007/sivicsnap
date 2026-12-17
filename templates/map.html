@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}Public map — CivicSnap{% endblock %}
+{% block head %}<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">{% endblock %}
+{% block content %}
+<section class="card map-card">
+  <h1 data-i18n="map_title">Community map</h1>
+  <p class="lead" data-i18n="map_help">Every pin marks the saved location of a report.</p>
+  <div class="legend">
+    <span><i class="dot sent"></i><span data-i18n="status_sent">Sent</span></span><span><i class="dot received"></i><span data-i18n="status_received">Received</span></span>
+    <span><i class="dot working"></i><span data-i18n="status_work_started">Work started</span></span><span><i class="dot fixed"></i><span data-i18n="status_fixed">Fixed</span></span>
+    <span><i class="dot unassigned"></i><span data-i18n="unassigned">Unassigned</span></span>
+  </div>
+  <div class="map-filters">
+    <label><span data-i18n="filter_problem">Problem</span><select id="filter-problem"><option value="" data-i18n="all_problems">All problems</option>{% for problem in problems %}<option value="{{ problem }}" data-i18n="{{ problem_keys[problem] }}">{{ problem }}</option>{% endfor %}</select></label>
+    <label><span data-i18n="filter_department">Department</span><select id="filter-department"><option value="" data-i18n="all_departments">All departments</option>{% for department in departments %}<option value="{{ department }}" data-i18n="department_{{ loop.index }}">{{ department }}</option>{% endfor %}</select></label>
+    <label><span data-i18n="filter_status">Status</span><select id="filter-status"><option value="" data-i18n="all_statuses">All statuses</option><option data-i18n="status_sent">Sent</option><option data-i18n="status_received">Received</option><option data-i18n="status_work_started">Work started</option><option data-i18n="status_fixed">Fixed</option><option data-i18n="unassigned">Unassigned</option></select></label>
+    <label><span data-i18n="date_from">From date</span><input type="date" id="filter-from"></label>
+    <label><span data-i18n="date_to">To date</span><input type="date" id="filter-to"></label>
+  </div>
+  <div id="public-map" class="map large-map"></div>
+  <p><a class="button" href="/report" data-i18n="home_report">Report a problem</a></p>
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(() => {
+  const reports = {{ reports|tojson }};
+  const voted = new Set({{ voted_ids|tojson }});
+  const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
+  const t = (key, values) => window.civicSnapTranslate(key, values);
+  const problemKeys = {
+    "Broken road": "problem_1",
+    "Street light not working": "problem_2",
+    "Garbage pile": "problem_3",
+    "Water leak": "problem_4",
+    "Open drain or manhole": "problem_5",
+    "Fallen tree": "problem_6"
+  };
+  const statusKeys = {Sent:"status_sent", Received:"status_received", "Work started":"status_work_started", Fixed:"status_fixed"};
+  const problemName = problem => t(problemKeys[problem] || "", {}) || problem;
+  const map = L.map("public-map").setView(
+    reports.length ? [reports[0].latitude, reports[0].longitude] : [18.5204, 73.8567],
+    reports.length ? 13 : 12
+  );
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 19, attribution: "&copy; OpenStreetMap contributors"}).addTo(map);
+  const colors = {Sent: "#d83a3a", Received: "#ec8b20", "Work started": "#2878c7", Fixed: "#25864a"};
+  const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
+  const layerByReport = new Map();
+  reports.forEach(report => {
+    const color = report.office_id == null ? "#777777" : (colors[report.status] || "#777777");
+    const marker = L.circleMarker([report.latitude, report.longitude], {
+      radius: 9, color, fillColor: color, fillOpacity: 0.88, weight: 2
+    });
+    layerByReport.set(report.id, marker);
+  });
+  function applyFilters() {
+    const problem = document.getElementById("filter-problem").value;
+    const department = document.getElementById("filter-department").value;
+    const status = document.getElementById("filter-status").value;
+    const from = document.getElementById("filter-from").value;
+    const to = document.getElementById("filter-to").value;
+    const visible = [];
+    reports.forEach(report => {
+      const reportStatus = report.office_id == null ? "Unassigned" : report.status;
+      const matches = (!problem || report.problem_type === problem)
+        && (!department || report.department === department)
+        && (!status || reportStatus === status)
+        && (!from || report.created_at.slice(0, 10) >= from)
+        && (!to || report.created_at.slice(0, 10) <= to);
+      const marker = layerByReport.get(report.id);
+      if (matches) {
+        marker.addTo(map);
+        visible.push([report.latitude, report.longitude]);
+      } else {
+        marker.remove();
+      }
+    });
+    if (visible.length) map.fitBounds(visible, {padding: [28, 28], maxZoom: 16});
+    else if (!reports.length) map.setView([18.5204, 73.8567], 12);
+  }
+  document.querySelectorAll(".map-filters select, .map-filters input").forEach(control => control.addEventListener("change", applyFilters));
+  const bindLocalizedPopups = () => reports.forEach(report => {
+    layerByReport.get(report.id).bindPopup(
+      `<img class="popup-photo" src="/${escapeHtml(report.photo_path)}" alt=""><strong>${escapeHtml(problemName(report.problem_type))}</strong><br>${escapeHtml(report.address_text)}<br>${escapeHtml(t("status_label"))}: ${escapeHtml(t(statusKeys[report.status] || ""))}<br>${report.office_id == null ? `${escapeHtml(t("office_label"))}: ${escapeHtml(t("unassigned"))}<br>` : ""}${escapeHtml(t("upvotes_label"))}: ${report.upvote_count}<p>${voted.has(report.id) ? `<button class="button small-button" disabled>${escapeHtml(t("already_upvoted"))}</button>` : `<form action="/reports/${report.id}/upvote" method="post"><input type="hidden" name="csrf_token" value="${escapeHtml(csrfToken)}"><input type="hidden" name="return_to" value="/map"><button class="button small-button" type="submit">${escapeHtml(t("upvote"))} (${report.upvote_count})</button></form>`}<a class="button small-button" href="/reports/${report.id}">${escapeHtml(t("details_link"))}</a></p>`
+    );
+  });
+  bindLocalizedPopups();
+  document.addEventListener("civicsnap-language-change", bindLocalizedPopups);
+  applyFilters();
+})();
+</script>
+{% endblock %}

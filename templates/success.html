@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Report sent — CivicSnap{% endblock %}
+{% block head %}<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">{% endblock %}
+{% block content %}
+<section class="card">
+  <p class="eyebrow" data-i18n="success_label">Report sent</p>
+  <h1 data-i18n="success_title">Thank you for helping your neighborhood.</h1>
+  <p><strong><span data-i18n="report_number_label">Report</span> #{{ report.id }}</strong></p>
+  <div class="two-columns report-summary">
+    <div>
+      <img class="report-photo" src="/{{ report.photo_path }}" alt="Photo for {{ report.problem_type }}" data-i18n-alt="report_photo_alt">
+      <p><strong data-i18n="office_label">Office:</strong> <span {% if not report.office_name %}data-i18n="unassigned"{% endif %}>{{ report.office_name or "Unassigned" }}</span></p>
+      <p><strong data-i18n="address_value">Address:</strong> {{ report.address_text }}</p>
+      <p><strong data-i18n="status_label">Status:</strong> <span data-i18n="status_{{ report.status|lower|replace(' ', '_') }}">{{ report.status }}</span></p>
+      <a class="button" href="/reports/{{ report.id }}" data-i18n="details_link">View report details</a>
+    </div>
+    <div>
+      <h2 data-i18n="letter_title">Complaint letter</h2>
+      <pre class="letter" data-complaint-letter data-letter-to="{{ letter_fields.to }}" data-letter-place="{{ letter_fields.place }}" data-letter-map="{{ letter_fields.map }}" data-letter-date="{{ letter_fields.date }}" data-letter-problem="{{ letter_fields.problem }}" data-letter-problem-number="{{ letter_fields.problem_number }}" data-letter-details="{{ letter_fields.details }}">{{ report.complaint_letter }}</pre>
+    </div>
+  </div>
+  <h2 data-i18n="exact_location">Exact report location</h2>
+  <div id="success-map" class="map medium-map"></div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const successMap = L.map("success-map").setView([{{ report.latitude }}, {{ report.longitude }}], 17);
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 19, attribution: "&copy; OpenStreetMap contributors"}).addTo(successMap);
+L.marker([{{ report.latitude }}, {{ report.longitude }}]).addTo(successMap).bindPopup("{{ report.problem_type|e }}").openPopup();
+</script>
+{% endblock %}

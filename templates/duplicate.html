@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Similar reports — CivicSnap{% endblock %}
+{% block content %}
+<section class="card">
+  <p class="eyebrow" data-i18n="duplicate_eyebrow">Check nearby reports</p>
+  <h1 data-i18n="duplicate_page_title">A similar issue may already be reported</h1>
+  <p data-i18n="duplicate_page_help">We did not save your photo or create a second report. Open an existing report to follow it or upvote it. If yours is different, go back, select the photo again, and confirm before sending.</p>
+  <div class="report-list">
+  {% for report in duplicates %}
+    <article class="report-row">
+      <img class="thumbnail" src="/{{ report.photo_path }}" alt="">
+      <div>
+        <h2><span data-i18n="problem_{{ report.problem_number }}">{{ report.problem_type }}</span> · {{ report.distance_meters }} m</h2>
+        <p>{{ report.address_text }} · <span data-i18n="status_{{ report.status|lower|replace(' ', '_') }}">{{ report.status }}</span> · {{ report.upvote_count }} <span data-i18n="upvotes_label">upvotes</span></p>
+        <a class="button" href="/reports/{{ report.id }}" data-i18n="details_link">View and upvote report</a>
+      </div>
+    </article>
+  {% endfor %}
+  </div>
+  <a class="button primary" href="/report" data-i18n="back_report">Back to report form</a>
+</section>
+{% endblock %}

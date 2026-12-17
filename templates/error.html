@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ status }} — CivicSnap{% endblock %}
+{% block content %}
+<section class="card narrow">
+  <h1>We could not open that page.</h1>
+  <p>{{ message }}</p>
+  <a class="button primary" href="/">Back home</a>
+</section>
+{% endblock %}

@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Report {{ report.id }} — CivicSnap{% endblock %}
+{% block head %}<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">{% endblock %}
+{% block content %}
+<section class="card">
+  <p class="eyebrow"><span data-i18n="report_number_label">Report</span> #{{ report.id }}</p>
+  <h1 data-i18n="problem_{{ problem_number }}">{{ report.problem_type }}</h1>
+  <div class="two-columns">
+    <div>
+      <img class="report-photo" src="/{{ report.photo_path }}" alt="Photo for {{ report.problem_type }}" data-i18n-alt="report_photo_alt">
+      {% if report.repair_photo_path %}<h2 data-i18n="repair_photo">Repair photo</h2><img class="report-photo" src="/{{ report.repair_photo_path }}" alt="Repair photo">{% endif %}
+      <p><strong data-i18n="status_label">Status:</strong> <span data-i18n="status_{{ report.status|lower|replace(' ', '_') }}">{{ report.status }}</span></p>
+      {% if report.followup_open %}<p class="badge warning"><span data-i18n="followup_in_progress">Follow-up in progress</span>: <span data-i18n="status_{{ report.followup_status|lower|replace(' ', '_') }}">{{ report.followup_status }}</span></p>{% endif %}
+      <p><strong data-i18n="address_value">Address:</strong> {{ report.address_text }}</p>
+      <p><strong data-i18n="office_label">Office:</strong> <span {% if not report.office_name %}data-i18n="unassigned"{% endif %}>{{ report.office_name or "Unassigned" }}</span></p>
+      <p><strong data-i18n="upvotes_label">Upvotes:</strong> {{ report.upvote_count }}</p>
+      {% if voted %}
+      <button class="button" disabled data-i18n="already_upvoted">Already upvoted</button>
+      {% else %}
+      <form action="/reports/{{ report.id }}/upvote" method="post"><input type="hidden" name="return_to" value="/reports/{{ report.id }}"><button class="button" type="submit" data-i18n="upvote">Upvote</button></form>
+      {% endif %}
+    </div>
+    <div><h2 data-i18n="letter_title">Complaint letter</h2><pre class="letter" data-complaint-letter data-letter-to="{{ letter_fields.to }}" data-letter-place="{{ letter_fields.place }}" data-letter-map="{{ letter_fields.map }}" data-letter-date="{{ letter_fields.date }}" data-letter-problem="{{ letter_fields.problem }}" data-letter-problem-number="{{ letter_fields.problem_number }}" data-letter-details="{{ letter_fields.details }}">{{ report.complaint_letter }}</pre></div>
+  </div>
+  <h2 data-i18n="history_title">Status history</h2>
+  <ol class="history-list">
+    {% for item in history %}
+    <li><strong data-i18n="status_{{ item.new_status|lower|replace(' ', '_') }}">{{ item.new_status }}</strong> · {{ item.created_at }}<br><span class="muted">{{ item.changed_by }}{% if item.remarks %} — {{ item.remarks }}{% endif %}</span></li>
+    {% endfor %}
+  </ol>
+  {% if can_verify %}
+  <section class="notice">
+    <h2 data-i18n="followup_title">Was the problem fixed?</h2>
+    <p data-i18n="followup_help">Tell the city whether the repair solved the issue. If it is still there, an administrator will review your request.</p>
+    <form action="/reports/{{ report.id }}/feedback" method="post">
+      <label><span data-i18n="your_response">Your response</span>
+        <select name="response" required>
+          <option value="solved" data-i18n="solved">Problem solved</option>
+          <option value="still_exists" data-i18n="still_exists">Problem still exists</option>
+        </select>
+      </label>
+      <label><span data-i18n="optional_feedback">Optional feedback</span><textarea name="feedback" maxlength="1000" rows="3"></textarea></label>
+      <button class="button primary" type="submit" data-i18n="send_feedback">Send feedback</button>
+    </form>
+  </section>
+  {% elif verification_sent %}
+  <p class="notice" data-i18n="feedback_saved">Your feedback was saved. The city will review any repair follow-up request.</p>
+  {% endif %}
+  <h2 data-i18n="report_location">Report location</h2>
+  <div id="detail-map" class="map medium-map"></div>
+  <p><a href="/map" data-i18n="back_map">Back to public map</a></p>
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const detailMap = L.map("detail-map").setView([{{ report.latitude }}, {{ report.longitude }}], 17);
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 19, attribution: "&copy; OpenStreetMap contributors"}).addTo(detailMap);
+L.marker([{{ report.latitude }}, {{ report.longitude }}]).addTo(detailMap).bindPopup("{{ report.problem_type|e }}").openPopup();
+</script>
+{% endblock %}

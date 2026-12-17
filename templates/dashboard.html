@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Office dashboard — CivicSnap{% endblock %}
+{% block content %}
+<section class="card">
+  <p class="eyebrow">{{ office.name }}</p>
+  <h1 data-i18n="dashboard_title">Office dashboard</h1>
+  <p>{{ office.department }} · {{ office.city }}</p>
+  <div class="stats">
+    <div><strong>{{ reports|length }}</strong><span>Assigned reports</span></div>
+    <div><strong>{{ report_stats.new_count }}</strong><span>New</span></div>
+    <div><strong>{{ report_stats.in_progress_count }}</strong><span>In progress</span></div>
+    <div><strong>{{ report_stats.fixed_count }}</strong><span>Fixed</span></div>
+    <div><strong>{{ report_stats.overdue_count }}</strong><span>Overdue</span></div>
+    <div><strong>{{ report_stats.priority_count }}</strong><span>High priority</span></div>
+  </div>
+  <div class="tabs"><a class="button {% if view == 'newest' %}primary{% endif %}" href="/dashboard?view=newest">Newest first</a><a class="button {% if view == 'priority' %}primary{% endif %}" href="/dashboard?view=priority">Priority</a></div>
+  {% if not reports %}<p>No reports are assigned to your office yet.</p>{% endif %}
+  <div class="report-list">
+  {% for report in reports %}
+    <article class="report-row">
+      <img class="thumbnail" src="/{{ report.photo_path }}" alt="">
+      <div class="report-info">
+        <h2>{{ report.problem_type }}</h2>
+        <p>{{ report.address_text }}</p>
+        <p>{{ report.upvote_count }} upvotes · {{ report.display_status }}</p>
+        {% if report.followup_open %}<p><span class="badge warning">Citizen follow-up approved</span></p>{% endif %}
+        <p><span class="badge {{ report.priority_level|lower }}">{{ report.priority_level }} priority</span> · Score {{ report.priority_score }}</p>
+        <p class="muted">{{ report.priority_reasons|join(' · ') }}</p>
+        <a href="/reports/{{ report.id }}">View exact map location and report</a>
+        {% if report.display_status != 'Fixed' %}
+        {% set next_status = status_order[status_order.index(report.display_status) + 1] %}
+        <form class="status-form" action="/dashboard/reports/{{ report.id }}/status" method="post" enctype="multipart/form-data">
+          {% if next_status == 'Fixed' %}<label>Optional repair photo<input type="file" name="repair_photo" accept="image/*" capture="environment"></label>{% endif %}
+          <input type="hidden" name="next_status" value="{{ next_status }}">
+          <button class="button primary" type="submit">Mark {{ next_status }}</button>
+        </form>
+        {% endif %}
+      </div>
+    </article>
+  {% endfor %}
+  </div>
+</section>
+{% endblock %}

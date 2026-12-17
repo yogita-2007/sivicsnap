@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Login — CivicSnap{% endblock %}
+{% block content %}
+<section class="card narrow">
+  <h1 data-i18n="nav_login">Office or admin login</h1>
+  {% if pending %}<p class="notice" data-i18n="login_pending">Your office request was sent. You can log in after a city admin approves it.</p>{% endif %}
+  {% if password_reset %}<p class="notice" data-i18n="login_password_reset">Your office password was reset. Sign in with the temporary password and choose a new password.</p>{% endif %}
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <form action="/login" method="post">
+    <label><span data-i18n="login_username">Email or username</span><input name="username" autocomplete="username" required></label>
+    <label><span data-i18n="login_password">Password</span><input name="password" type="password" autocomplete="current-password" required></label>
+    <button class="button primary big-button" type="submit" data-i18n="login_submit">Log in</button>
+  </form>
+  <p class="muted" data-i18n="login_forgot_password">Forgot your office password? Contact your city admin and ask them to reset it. Admin access is required; your old password cannot be recovered.</p>
+</section>
+{% endblock %}

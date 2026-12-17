@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>{% block title %}CivicSnap{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css">
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">CivicSnap</a>
+    <nav aria-label="Main navigation">
+      <a href="/report" data-i18n="nav_report">Report</a>
+      <a href="/map" data-i18n="nav_map">Map</a>
+      {% if request.cookies.get('civicsnap_session') %}
+      <a href="/notifications"><span data-i18n="nav_notifications">Notifications</span>{% if unread_count %} ({{ unread_count }}){% endif %}</a>
+      {% if current_role == 'office' %}<a href="/dashboard" data-i18n="nav_dashboard">Dashboard</a><a href="/change-password" data-i18n="nav_change_password">Change password</a>{% endif %}
+      {% if current_role == 'admin' %}<a href="/admin" data-i18n="nav_admin">City admin</a>{% endif %}
+      <form class="inline" action="/logout" method="post"><button class="nav-button" type="submit" data-i18n="nav_logout">Log out</button></form>
+      {% else %}
+      <a href="/login" data-i18n="nav_login">Office / admin login</a>
+      {% endif %}
+      <label class="language-control"><span class="sr-only">Language</span><select id="language-select" aria-label="Choose language" data-i18n-aria-label="language_label"><option value="en">English</option><option value="mr">मराठी</option><option value="hi">हिन्दी</option></select></label>
+    </nav>
+  </header>
+  <main class="container">
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="footer" data-i18n="footer">CivicSnap helps neighbors report local problems.</footer>
+  <script>
+    document.querySelectorAll('form[method="post" i]').forEach(form => {
+      if (!form.querySelector('input[name="csrf_token"]')) {
+        const token = document.createElement('input');
+        token.type = 'hidden';
+        token.name = 'csrf_token';
+        token.value = document.querySelector('meta[name="csrf-token"]').content;
+        form.appendChild(token);
+      }
+    });
+  </script>
+  <script src="/static/i18n.js"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

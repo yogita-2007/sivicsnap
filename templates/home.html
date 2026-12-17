@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}CivicSnap — A better neighborhood{% endblock %}
+{% block content %}
+<section class="hero">
+  <div class="hero-copy">
+    <p class="eyebrow" data-i18n="home_eyebrow">Your city, working together</p>
+    <h1 data-i18n="home_heading">Report Problems. Improve Your City.</h1>
+    <p data-i18n="home_intro">Send a photo and a precise location. CivicSnap helps the right city team track the work from report to repair.</p>
+    <div class="hero-actions">
+      <a class="button primary" href="/report" data-i18n="home_report">Report a problem</a>
+      <a class="button" href="/map" data-i18n="home_map">Explore public map</a>
+    </div>
+    <p class="muted" data-i18n="home_privacy">No citizen account needed. Share your location only when you choose.</p>
+  </div>
+  <div class="hero-art" aria-hidden="true"><div class="hero-pin">●</div><div class="hero-label">Local reports<br><strong>Clear progress</strong></div></div>
+</section>
+<section class="content-section">
+  <p class="eyebrow" data-i18n="home_simple">Simple by design</p><h2 data-i18n="home_how">How CivicSnap works</h2>
+  <div class="feature-grid">
+    <article class="feature-card"><span class="feature-number">01</span><h3 data-i18n="home_step1">Show the problem</h3><p data-i18n="home_step1_text">Take a photo and mark the place on the map.</p></article>
+    <article class="feature-card"><span class="feature-number">02</span><h3 data-i18n="home_step2">Reach the right team</h3><p data-i18n="home_step2_text">Your report is matched to an approved office for its area.</p></article>
+    <article class="feature-card"><span class="feature-number">03</span><h3 data-i18n="home_step3">Follow the repair</h3><p data-i18n="home_step3_text">See updates and repair evidence on the public map.</p></article>
+  </div>
+</section>
+<section class="content-section">
+  <div class="section-heading"><div><p class="eyebrow" data-i18n="home_common">Common reports</p><h2 data-i18n="home_categories">What needs attention?</h2></div><a href="/report" data-i18n="home_make_report">Make a report →</a></div>
+  <div class="category-grid">{% for problem in problems %}<a class="category-card" href="/report"><span class="category-icon">{{ loop.index }}</span><strong data-i18n="problem_{{ loop.index }}">{{ problem }}</strong><span data-i18n="home_report_issue">Report this issue →</span></a>{% endfor %}</div>
+</section>
+<section class="callout"><div><p class="eyebrow" data-i18n="home_city_teams">For city teams</p><h2 data-i18n="home_office_heading">Make local service easier to track.</h2><p data-i18n="home_office_text">Register your office and define its service area. City admins review new accounts before approval.</p></div><div class="button-stack"><a class="button primary" href="/signup" data-i18n="home_signup">Office registration</a><a class="button" href="/login" data-i18n="nav_login">Office or admin login</a></div></section>
+{% endblock %}

@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Office sign up — CivicSnap{% endblock %}
+{% block head %}<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Office sign up</h1>
+  <p class="lead">New offices are checked by a city admin before they can log in.</p>
+  <form action="/signup" method="post">
+    <div class="two-columns">
+      <label>Office name<input name="name" required maxlength="150"></label>
+      <label>City<input name="city" required maxlength="100"></label>
+      <label>Department<select name="department" required><option value="">Choose one</option>{% for department in departments %}<option>{{ department }}</option>{% endfor %}</select></label>
+      <label>Official email<input name="email" type="email" required></label>
+      <label>Phone<input name="phone" type="tel" required></label>
+      <label>Officer name<input name="officer_name" required></label>
+      <label>Password (8 characters minimum)<input name="password" type="password" minlength="8" required></label>
+      <label>Office ID text<input name="office_id_proof" required placeholder="Enter your office ID or proof"></label>
+    </div>
+    <h2>Service area</h2>
+    <p>Click two opposite corners on the map or edit the four coordinates.</p>
+    <div id="signup-map" class="map medium-map"></div>
+    <div class="two-columns coordinate-fields">
+      <label>North<input id="north" name="north" type="number" step="any" required></label>
+      <label>South<input id="south" name="south" type="number" step="any" required></label>
+      <label>East<input id="east" name="east" type="number" step="any" required></label>
+      <label>West<input id="west" name="west" type="number" step="any" required></label>
+    </div>
+    <button class="button primary big-button" type="submit">Request office account</button>
+  </form>
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(() => {
+  const fields = ["north", "south", "east", "west"].map(id => document.getElementById(id));
+  const map = L.map("signup-map").setView([18.5204, 73.8567], 12);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 19, attribution: "&copy; OpenStreetMap contributors"}).addTo(map);
+  let firstCorner = null;
+  let rectangle = null;
+  function draw() {
+    const [north, south, east, west] = fields.map(field => Number(field.value));
+    if (![north, south, east, west].every(Number.isFinite) || north <= south || east <= west) return;
+    if (rectangle) rectangle.remove();
+    rectangle = L.rectangle([[south, west], [north, east]], {color: "#126e62", weight: 2}).addTo(map);
+  }
+  fields.forEach(field => field.addEventListener("input", draw));
+  map.on("click", event => {
+    if (!firstCorner) {
+      firstCorner = event.latlng;
+      fields[0].value = event.latlng.lat;
+      fields[3].value = event.latlng.lng;
+    } else {
+      fields[1].value = Math.min(firstCorner.lat, event.latlng.lat);
+      fields[0].value = Math.max(firstCorner.lat, event.latlng.lat);
+      fields[3].value = Math.min(firstCorner.lng, event.latlng.lng);
+      fields[2].value = Math.max(firstCorner.lng, event.latlng.lng);
+      firstCorner = null;
+    }
+    draw();
+  });
+})();
+</script>
+{% endblock %}

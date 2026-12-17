@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}City admin — CivicSnap{% endblock %}
+{% block content %}
+<section class="card">
+  <h1 data-i18n="admin_title">City overview</h1>
+  <div class="stats">
+    <div><strong>{{ total }}</strong><span>Total reports</span></div>
+    <div><strong>{{ open_count }}</strong><span>Open reports</span></div>
+    <div><strong>{{ fixed }}</strong><span>Fixed reports</span></div>
+    <div><strong>{{ unassigned }}</strong><span>Unassigned</span></div>
+    <div><strong>{{ pending_count }}</strong><span>Pending offices</span></div>
+    <div><strong>{{ escalated|length }}</strong><span>Overdue / escalated</span></div>
+  </div>
+  <p class="notice">Average resolution time:
+    {% if average_resolution_hours is not none %}{{ average_resolution_hours }} hours{% else %}Not enough completed reports yet{% endif %}
+  </p>
+  <h2>Reports by problem</h2>
+  <ul class="count-list">{% for problem, count in problem_counts.items() %}<li>{{ problem }} <strong>{{ count }}</strong></li>{% endfor %}</ul>
+  <div class="chart-grid">
+    <article class="card chart-card"><h2>Problem categories</h2><canvas id="problem-chart"></canvas></article>
+    <article class="card chart-card"><h2>Department workload</h2><canvas id="department-chart"></canvas></article>
+    <article class="card chart-card"><h2>Status distribution</h2><canvas id="status-chart"></canvas></article>
+    <article class="card chart-card"><h2>Reports over time</h2><canvas id="trend-chart"></canvas></article>
+  </div>
+  <h2>Escalated reports</h2>
+  {% if not escalated %}<p>No reports currently meet the escalation rules.</p>{% endif %}
+  {% for report in escalated %}
+  <article class="office-row"><div><h3>#{{ report.id }} · {{ report.problem_type }}</h3><p>{{ report.address_text }}</p><p>{{ report.escalation_reason }}</p></div><a class="button" href="/reports/{{ report.id }}">Open report</a></article>
+  {% endfor %}
+  <h2>Pending offices</h2>
+  {% if password_reset %}<p class="notice" role="status" data-i18n="admin_password_reset_done">Office password reset. Share the temporary password with that officer through a private channel; they must change it after signing in.</p>{% endif %}
+  {% if not pending_offices %}<p>There are no offices waiting for approval.</p>{% endif %}
+  {% for office in pending_offices %}
+  <article class="office-row">
+    <div><h3>{{ office.name }}</h3><p>{{ office.department }} · {{ office.city }} · {{ office.email }}</p><p>{{ office.officer_name }} · {{ office.phone }} · ID: {{ office.office_id_proof }}</p></div>
+    <div class="tabs">
+      <form action="/admin/offices/{{ office.id }}/approve" method="post"><button class="button primary" type="submit">Approve</button></form>
+      <form action="/admin/offices/{{ office.id }}/reject" method="post"><button class="button danger" type="submit">Reject</button></form>
+    </div>
+  </article>
+  {% endfor %}
+  <h2 data-i18n="admin_office_passwords">Office accounts and password reset</h2>
+  <p data-i18n="admin_password_reset_help">Set a temporary password for an office account. The officer must change it after signing in. Share it through a private channel.</p>
+  {% for office in office_accounts %}
+  <article class="office-row">
+    <div><h3>{{ office.name }}</h3><p>{{ office.department }} · {{ office.status }} · {{ office.email }}</p></div>
+    <form action="/admin/offices/{{ office.id }}/reset-password" method="post" class="reset-password-form">
+      <label><span data-i18n="admin_temporary_password">Temporary password</span><input name="temporary_password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required></label>
+      <button class="button primary" type="submit" data-i18n="admin_reset_password">Reset password</button>
+    </form>
+  </article>
+  {% else %}
+  <p>No office accounts are registered.</p>
+  {% endfor %}
+  <h2>Repair verification requests</h2>
+  {% if not pending_verifications %}<p>No requests need review.</p>{% endif %}
+  {% for verification in pending_verifications %}
+  <article class="office-row">
+    <div><h3>Report #{{ verification.report_id }} · {{ verification.problem_type }}</h3><p>{{ verification.address_text }}</p><p>Citizen says the problem still exists. {{ verification.remarks }}</p></div>
+    <form action="/admin/verifications/{{ verification.id }}" method="post" class="review-form">
+      <label>Review note<input name="remarks" maxlength="1000"></label>
+      <button class="button primary" name="decision" value="approve_reopen">Approve follow-up</button>
+      <button class="button danger" name="decision" value="reject">Reject</button>
+    </form>
+  </article>
+  {% endfor %}
+  <h2>All complaints</h2>
+  <div class="report-list">{% for report in all_reports %}
+    <article class="report-row"><img class="thumbnail" src="/{{ report.photo_path }}" alt=""><div><h3>#{{ report.id }} · {{ report.problem_type }}</h3><p>{{ report.address_text }}</p><p>{{ report.status }} · {{ report.office_name or 'Unassigned' }} · {{ report.upvote_count }} votes · {{ report.priority_level }} priority</p><a href="/reports/{{ report.id }}">View report</a></div></article>
+  {% endfor %}</div>
+  <p><a class="button" href="/map">Open public map</a></p>
+</section>
+{% endblock %}
+{% block head %}<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>{% endblock %}
+{% block scripts %}
+<script>
+const problemData = {{ problem_counts|tojson }};
+const departmentData = {{ department_counts|tojson }};
+const statusData = {{ status_counts|tojson }};
+const trendData = {{ trend_counts|tojson }};
+const chartOptions = {responsive: true, maintainAspectRatio: false};
+new Chart(document.getElementById("problem-chart"), {type:"pie", data:{labels:Object.keys(problemData), datasets:[{data:Object.values(problemData), backgroundColor:["#dc4a4a","#e6a23c","#3178bd","#2f9e79","#8a62b2","#72a84a"]}]}, options:chartOptions});
+new Chart(document.getElementById("department-chart"), {type:"bar", data:{labels:Object.keys(departmentData), datasets:[{label:"Reports", data:Object.values(departmentData), backgroundColor:"#197f80"}]}, options:chartOptions});
+new Chart(document.getElementById("status-chart"), {type:"bar", data:{labels:Object.keys(statusData), datasets:[{label:"Reports", data:Object.values(statusData), backgroundColor:["#d83a3a","#ec8b20","#2878c7","#25864a"]}]}, options:chartOptions});
+new Chart(document.getElementById("trend-chart"), {type:"line", data:{labels:Object.keys(trendData), datasets:[{label:"Reports", data:Object.values(trendData), borderColor:"#197f80", tension:.25}]}, options:chartOptions});
+</script>
+{% endblock %}

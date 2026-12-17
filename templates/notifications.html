@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Notifications — CivicSnap{% endblock %}
+{% block content %}
+<section class="card">
+  <div class="section-heading">
+    <div><p class="eyebrow">Updates</p><h1>Notifications</h1></div>
+    {% if notifications %}<form action="/notifications/read" method="post"><button class="button" type="submit">Mark all read</button></form>{% endif %}
+  </div>
+  {% if not notifications %}<p>You have no notifications yet.</p>{% endif %}
+  <div class="report-list">
+  {% for notification in notifications %}
+    <article class="office-row {% if not notification.is_read %}unread{% endif %}">
+      <div><p>{{ notification.message }}</p><time>{{ notification.created_at }}</time></div>
+      {% if notification.report_id %}<a class="button" href="/reports/{{ notification.report_id }}">Open report</a>{% endif %}
+    </article>
+  {% endfor %}
+  </div>
+</section>
+{% endblock %}
